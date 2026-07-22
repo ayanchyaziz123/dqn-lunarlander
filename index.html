@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DQN LunarLander Agent</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    background: #0d0f14;
+    color: #c9d1d9;
+    min-height: 100vh;
+  }
+
+  header {
+    border-bottom: 1px solid #21262d;
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #e6edf3;
+    letter-spacing: 0.04em;
+  }
+
+  header h1 span { color: #58a6ff; }
+
+  .badge {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid #30363d;
+    color: #8b949e;
+  }
+
+  .badge.green { border-color: #238636; color: #3fb950; }
+  .badge.yellow { border-color: #9e6a03; color: #d29922; }
+
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  @media (max-width: 768px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: #161b22;
+    border: 1px solid #21262d;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid #21262d;
+    font-size: 12px;
+    color: #8b949e;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .panel-body { padding: 16px; }
+
+  /* ── Canvas ── */
+  #gameCanvas {
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: #010409;
+    border-radius: 4px;
+    display: block;
+  }
+
+  /* ── Stats ── */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .stat {
+    background: #0d1117;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+
+  .stat-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: #58a6ff;
+    line-height: 1;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    color: #8b949e;
+    margin-top: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  /* ── Controls ── */
+  .controls {
+    margin-top: 14px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: opacity 0.15s;
+  }
+
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-primary {
+    background: #238636;
+    color: #fff;
+  }
+
+  .btn-primary:hover:not(:disabled) { background: #2ea043; }
+
+  .btn-secondary {
+    background: transparent;
+    color: #8b949e;
+    border: 1px solid #30363d;
+  }
+
+  .btn-secondary:hover:not(:disabled) { border-color: #8b949e; color: #c9d1d9; }
+
+  .speed-wrap {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #8b949e;
+  }
+
+  input[type=range] {
+    accent-color: #58a6ff;
+    width: 80px;
+  }
+
+  /* ── Status bar ── */
+  #statusBar {
+    margin-top: 12px;
+    font-size: 12px;
+    color: #8b949e;
+    min-height: 18px;
+  }
+
+  #statusBar.success { color: #3fb950; }
+  #statusBar.error   { color: #f85149; }
+  #statusBar.info    { color: #58a6ff; }
+
+  /* ── Chart ── */
+  .chart-wrap {
+    position: relative;
+    height: 260px;
+  }
+
+  /* ── Config table ── */
+  .config-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  .config-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #21262d;
+  }
+
+  .config-table td:first-child { color: #8b949e; width: 55%; }
+  .config-table td:last-child  { color: #e6edf3; font-weight: 600; }
+  .config-table tr:last-child td { border-bottom: none; }
+
+  /* ── Bottom span ── */
+  .full-width { grid-column: 1 / -1; }
+
+  footer {
+    text-align: center;
+    padding: 20px;
+    font-size: 11px;
+    color: #484f58;
+    border-top: 1px solid #21262d;
+    margin-top: 8px;
+  }
+
+  footer span { color: #58a6ff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>DQN <span>LunarLander-v2</span> Agent</h1>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <span class="badge" id="modelBadge">Loading...</span>
+    <span class="badge" id="logBadge">Log: —</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Left: Viewer ── -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Live Playback</span>
+      <span id="frameBadge" style="font-size:11px;color:#484f58;">— / —</span>
+    </div>
+    <div class="panel-body">
+      <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-value" id="statReward">—</div>
+          <div class="stat-label">Total Reward</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="statSteps">—</div>
+          <div class="stat-label">Steps</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="statStatus">—</div>
+          <div class="stat-label">Outcome</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn btn-primary" id="playBtn" onclick="runEpisode()">▶ Play Episode</button>
+        <button class="btn btn-secondary" id="stopBtn" onclick="stopPlayback()" disabled>■ Stop</button>
+        <div class="speed-wrap">
+          Speed
+          <input type="range" id="speedSlider" min="20" max="200" value="60" />
+          <span id="speedLabel">60 fps</span>
+        </div>
+      </div>
+
+      <div id="statusBar">Ready — click Play Episode to watch the agent.</div>
+    </div>
+  </div>
+
+  <!-- ── Right: Training curve ── -->
+  <div class="panel">
+    <div class="panel-header">
+      <span>Training Reward</span>
+      <span style="font-size:11px;color:#484f58;">episode vs reward</span>
+    </div>
+    <div class="panel-body">
+      <div class="chart-wrap">
+        <canvas id="rewardChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Bottom: Config ── -->
+  <div class="panel full-width">
+    <div class="panel-header">Model & Training Config</div>
+    <div class="panel-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+      <table class="config-table" id="configTable">
+        <tr><td>Environment</td><td>LunarLander-v2</td></tr>
+        <tr><td>Algorithm</td><td>DQN + Target Net</td></tr>
+        <tr><td>Architecture</td><td>MLP 256 → 256</td></tr>
+        <tr><td>Optimizer</td><td>Adam</td></tr>
+        <tr><td>Learning Rate</td><td>1e-3</td></tr>
+        <tr><td>Discount γ</td><td>0.99</td></tr>
+        <tr><td>Replay Buffer</td><td>100,000</td></tr>
+        <tr><td>Batch Size</td><td>64</td></tr>
+        <tr><td>ε Start → End</td><td>1.0 → 0.01</td></tr>
+        <tr><td>Solve Threshold</td><td>200 avg reward</td></tr>
+      </table>
+      <table class="config-table" id="resultsTable">
+        <tr><td>Best Avg Reward</td><td id="cfgBestAvg">—</td></tr>
+        <tr><td>Solved At Episode</td><td id="cfgSolvedAt">—</td></tr>
+        <tr><td>Total Episodes</td><td id="cfgEpisodes">—</td></tr>
+        <tr><td>State Dim</td><td id="cfgStateDim">8</td></tr>
+        <tr><td>Action Dim</td><td id="cfgActionDim">4</td></tr>
+        <tr><td>Hidden Units</td><td id="cfgHidden">256</td></tr>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  Built with <span>PyTorch</span> · <span>Gymnasium</span> · <span>FastAPI</span> — DQN Reinforcement Learning
+</footer>
+
+<script>
+  let frames = [];
+  let playInterval = null;
+  let frameIdx = 0;
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let rewardChart = null;
+
+  // ── Speed slider ──────────────────────────────────────────────────────────
+  document.getElementById('speedSlider').addEventListener('input', function () {
+    document.getElementById('speedLabel').textContent = this.value + ' fps';
+    if (playInterval) {
+      clearInterval(playInterval);
+      startAnimation();
+    }
+  });
+
+  // ── Health check ──────────────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const r = await fetch('/health');
+      const d = await r.json();
+      const mb = document.getElementById('modelBadge');
+      const lb = document.getElementById('logBadge');
+      mb.textContent = d.model_loaded ? 'Model ✓' : 'No Model';
+      mb.className = 'badge ' + (d.model_loaded ? 'green' : 'yellow');
+      lb.textContent = d.log_loaded ? 'Log ✓' : 'No Log';
+      lb.className = 'badge ' + (d.log_loaded ? 'green' : '');
+    } catch {}
+  }
+
+  // ── Load training metrics ─────────────────────────────────────────────────
+  async function loadMetrics() {
+    try {
+      const r = await fetch('/metrics');
+      if (!r.ok) return;
+      const d = await r.json();
+
+      document.getElementById('cfgBestAvg').textContent = d.best_avg ?? '—';
+      document.getElementById('cfgSolvedAt').textContent = d.solved_at != null ? `Episode ${d.solved_at}` : 'Not solved yet';
+      document.getElementById('cfgEpisodes').textContent = d.episode_rewards?.length ?? '—';
+      if (d.config) {
+        document.getElementById('cfgStateDim').textContent = d.config.state_dim ?? 8;
+        document.getElementById('cfgActionDim').textContent = d.config.action_dim ?? 4;
+        document.getElementById('cfgHidden').textContent = d.config.hidden ?? 256;
+      }
+
+      drawChart(d.episode_rewards || [], d.avg_rewards || []);
+    } catch (e) {
+      console.warn('No metrics yet:', e);
+    }
+  }
+
+  function drawChart(episodeRewards, avgRewards) {
+    const labels = episodeRewards.map((_, i) => i + 1);
+
+    // Downsample for display if too many episodes
+    const maxPts = 300;
+    const step = Math.max(1, Math.floor(labels.length / maxPts));
+    const sLabels = labels.filter((_, i) => i % step === 0);
+    const sEp = episodeRewards.filter((_, i) => i % step === 0);
+    const sAvg = avgRewards.filter((_, i) => i % step === 0);
+
+    if (rewardChart) rewardChart.destroy();
+    rewardChart = new Chart(document.getElementById('rewardChart'), {
+      type: 'line',
+      data: {
+        labels: sLabels,
+        datasets: [
+          {
+            label: 'Episode Reward',
+            data: sEp,
+            borderColor: '#1f6feb',
+            backgroundColor: 'rgba(31,111,235,0.06)',
+            borderWidth: 1,
+            pointRadius: 0,
+            fill: true,
+          },
+          {
+            label: '100-ep Avg',
+            data: sAvg,
+            borderColor: '#3fb950',
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: '#8b949e', font: { size: 11 } } },
+          tooltip: { backgroundColor: '#161b22', borderColor: '#30363d', borderWidth: 1 },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#484f58', maxTicksLimit: 8 },
+            grid: { color: '#21262d' },
+            title: { display: true, text: 'Episode', color: '#8b949e', font: { size: 11 } },
+          },
+          y: {
+            ticks: { color: '#484f58' },
+            grid: { color: '#21262d' },
+            title: { display: true, text: 'Reward', color: '#8b949e', font: { size: 11 } },
+          },
+        },
+      },
+    });
+  }
+
+  // ── Play episode ──────────────────────────────────────────────────────────
+  async function runEpisode() {
+    stopPlayback();
+    setStatus('Fetching episode from server...', 'info');
+    document.getElementById('playBtn').disabled = true;
+    document.getElementById('statReward').textContent = '—';
+    document.getElementById('statSteps').textContent = '—';
+    document.getElementById('statStatus').textContent = '—';
+
+    try {
+      const r = await fetch('/play?steps=700');
+      if (!r.ok) {
+        const e = await r.json();
+        setStatus('Error: ' + e.error, 'error');
+        document.getElementById('playBtn').disabled = false;
+        return;
+      }
+      const d = await r.json();
+      frames = d.frames;
+      document.getElementById('statReward').textContent = d.total_reward;
+      document.getElementById('statSteps').textContent = d.steps;
+      document.getElementById('statStatus').textContent = d.landed ? '🟢 Landed' : '🔴 Crashed';
+      frameIdx = 0;
+      setStatus('Playing...', 'info');
+      document.getElementById('stopBtn').disabled = false;
+      startAnimation();
+    } catch (e) {
+      setStatus('Request failed: ' + e.message, 'error');
+      document.getElementById('playBtn').disabled = false;
+    }
+  }
+
+  function startAnimation() {
+    const fps = parseInt(document.getElementById('speedSlider').value);
+    playInterval = setInterval(() => {
+      if (frameIdx >= frames.length) {
+        clearInterval(playInterval);
+        playInterval = null;
+        document.getElementById('playBtn').disabled = false;
+        document.getElementById('stopBtn').disabled = true;
+        document.getElementById('frameBadge').textContent = `${frames.length} / ${frames.length}`;
+        setStatus('Episode complete.', 'success');
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        ctx.drawImage(img, 0, 0);
+      };
+      img.src = 'data:image/jpeg;base64,' + frames[frameIdx];
+      document.getElementById('frameBadge').textContent = `${frameIdx + 1} / ${frames.length}`;
+      frameIdx++;
+    }, 1000 / fps);
+  }
+
+  function stopPlayback() {
+    if (playInterval) { clearInterval(playInterval); playInterval = null; }
+    document.getElementById('playBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
+  }
+
+  function setStatus(msg, type = '') {
+    const el = document.getElementById('statusBar');
+    el.textContent = msg;
+    el.className = type;
+  }
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+  checkHealth();
+  loadMetrics();
+</script>
+</body>
+</html>
